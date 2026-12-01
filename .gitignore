@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+# What python -m pkgrepo builds.
+_site/

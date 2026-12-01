@@ -1,0 +1,134 @@
+# packages.overpressure.org.
+#
+#   A pull request        the tests: the channels' choice, the page, and the whole repository built from stand-in
+#                         packages with a key made for the run, then read by apt-get, gpgv and rpm; nothing deployed
+#   A change on main      built from overpressure's releases with the repository's key and deployed
+#   Every hour            deployed only when a channel moved to another release (its plan differs from the live
+#                         state.json), so a release's packages are here within the hour
+#   Run by hand           built and deployed
+#
+# The key is the environment packages' secret PACKAGES_SIGNING_KEY; it must be keys/overpressure.asc's, or the build
+# stops. The environment lets only main deploy, so a pull request's code never sees it. The custom domain is set in
+# the repository's settings, so no CNAME file. The last check job, ci, is the one the ruleset requires.
+name: Pages
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+env:
+  # What building and checking the repositories takes on Ubuntu.
+  TOOLS: apt-utils dpkg-dev createrepo-c rpm gnupg
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
+        with:
+          version: "0.13.4" # overpressure's
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq $TOOLS
+      - name: The tests, the repositories with stand-ins among them (none may be skipped here)
+        run: |
+          uv run --locked python -m unittest -v 2> tests.log || { cat tests.log; exit 1; }
+          cat tests.log
+          if grep -q "skipped" tests.log; then echo "::error::a test was skipped: a tool is missing"; exit 1; fi
+      - run: uv sync --locked
+      - name: Formatting
+        run: uv run ruff format --check .
+      - name: Lint
+        run: uv run ruff check .
+      - name: Types
+        run: uv run ty check
+
+  repository:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: overpressure/overpressure
+          path: .overpressure
+      - name: Links in the documents
+        run: python3 .overpressure/scripts/check-docs.py --repo .
+      - name: Private data, in every commit
+        run: python3 .overpressure/scripts/check-private.py --repo . --history
+
+  ci:
+    needs: [tests, repository]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          bad=$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          [ -z "$bad" ] || { echo "::error::not passed: $bad"; exit 1; }
+
+  build:
+    needs: ci
+    if: github.repository == 'overpressure/repository' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment: packages
+    outputs:
+      deploy: ${{ steps.changed.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
+        with:
+          version: "0.13.4"
+      - name: Deploy?
+        id: changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          uv run --locked python -m pkgrepo plan > plan.json
+          cat plan.json
+          deploy=true
+          if [ "$EVENT" = schedule ] && curl -fsS https://packages.overpressure.org/state.json -o live.json \
+              && [ "$(jq -c '{stable, beta}' live.json)" = "$(jq -c '{stable, beta}' plan.json)" ]; then
+            deploy=false
+            echo "No channel moved since the live site." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+      - if: steps.changed.outputs.deploy == 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $TOOLS
+      - name: The repositories, signed
+        if: steps.changed.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGES_SIGNING_KEY: ${{ secrets.PACKAGES_SIGNING_KEY }}
+        run: uv run --locked python -m pkgrepo build --out _site
+      - if: steps.changed.outputs.deploy == 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

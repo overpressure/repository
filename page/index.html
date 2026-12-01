@@ -1,0 +1,82 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Unlicense -->
+<!-- The template of packages.overpressure.org: pkgrepo/build.py fills in each placeholder, a dollar sign before a
+     name (a literal dollar sign is doubled). -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>overpressure packages</title>
+  <meta name="description" content="overpressure's app for apt and dnf: signed repositories with the stable and the beta channel.">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" href="assets/overpressure-small.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/app-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="bar">
+      <a class="brand" href="https://overpressure.org">
+        <img src="assets/overpressure-small.svg" alt="" width="26" height="26">
+        <span>overpressure</span>
+      </a>
+      <nav aria-label="Main">
+        <a href="https://overpressure.org">Home</a>
+        <a href="https://docs.overpressure.org">Docs</a>
+        <a href="https://github.com/overpressure/repository">Source</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <h1>Packages</h1>
+    <p class="lead">overpressure's app for apt and dnf. Your package manager installs it and keeps it up to date with
+      the rest of the system; the app then leaves its updates to it.</p>
+
+    <table class="channels">
+      <thead><tr><th>Channel</th><th>Now</th><th>Takes</th></tr></thead>
+      <tbody>
+        <tr><td><code>stable</code></td><td>$stable</td><td>stable releases</td></tr>
+        <tr><td><code>beta</code></td><td>$beta</td><td>betas too, and a stable release once it is the newest</td></tr>
+      </tbody>
+    </table>
+
+    <section>
+      <h2>Debian, Ubuntu and their relatives (apt)</h2>
+      <pre><code>sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL $site/overpressure.gpg | sudo tee /etc/apt/keyrings/overpressure.gpg &gt; /dev/null
+echo "deb [signed-by=/etc/apt/keyrings/overpressure.gpg] $site/apt stable main" | sudo tee /etc/apt/sources.list.d/overpressure.list
+sudo apt update &amp;&amp; sudo apt install overpressure</code></pre>
+      <p>For the beta channel write <code>beta</code> in place of <code>stable</code> in the third line.</p>
+    </section>
+
+    <section>
+      <h2>Fedora and its relatives (dnf)</h2>
+      <pre><code>sudo curl -fsSL -o /etc/yum.repos.d/overpressure.repo $site/rpm/overpressure.repo
+sudo dnf install overpressure</code></pre>
+      <p>For the beta channel take <code>overpressure-beta.repo</code>. dnf asks once whether to trust the key below.</p>
+    </section>
+
+    <section>
+      <h2>The key</h2>
+      <p>Every repository and every .rpm is signed with this key:
+        <a href="overpressure.asc">overpressure.asc</a> (<a href="overpressure.gpg">binary</a>).</p>
+      <p class="fingerprint"><code>$fingerprint</code></p>
+    </section>
+
+    <section>
+      <h2>Other systems</h2>
+      <p>Windows, macOS, and Linux without apt or dnf: the app from <a href="https://overpressure.org/#download">overpressure.org</a>
+        updates itself. Older versions stay on <a href="https://github.com/overpressure/overpressure/releases">the
+        releases</a>; these repositories hold the newest of each channel.</p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="bar">
+      <p>Built from overpressure's releases by <a href="https://github.com/overpressure/repository">overpressure/repository</a>.
+        Not affiliated with Valve or any headset's maker.</p>
+    </div>
+  </footer>
+</body>
+</html>
